@@ -14,7 +14,7 @@ context: |
   - Cache: the tool caches full requests and subcomponents (sub-requests and reasoning steps).
 
   Tech stack:
-  - Use Python 3.15 or later. Do not add code for compatibility with older versions.
+  - Use Python ">=3.15,<3.16". Do not add code for compatibility with older versions.
   - Use uv for environments, dependencies, and runs.
   - Use LiteLLM as the only LLM client. Do not call provider SDKs directly.
   - Use the "ollama_chat/<model>" prefix for Ollama models.

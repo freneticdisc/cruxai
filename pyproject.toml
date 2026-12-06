@@ -1,0 +1,50 @@
+[project]
+name = "crux"
+version = "0.1.0"
+description = "Local-first LLM router: Classify, Route, Unify, eXecute."
+readme = "README.md"
+authors = [
+    { name = "Justin Paul", email = "justinpaulthekkan@gmail.com" }
+]
+requires-python = ">=3.15,<3.16"
+dependencies = [
+    "cyclopts",
+    "litellm",
+    "platformdirs",
+    "pydantic",
+]
+
+[project.scripts]
+crux = "crux.cli:main"
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+
+[dependency-groups]
+dev = [
+    "mypy",
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+asyncio_default_fixture_loop_scope = "function"

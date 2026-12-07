@@ -1,6 +1,6 @@
 [project]
 name = "cruxai"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "Local-first LLM router: Classify, Route, Unify, eXecute."
 readme = "README.md"
 authors = [

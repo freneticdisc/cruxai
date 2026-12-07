@@ -1,0 +1,135 @@
+# cruxai configuration (YAML 1.2). Run `cruxai config path` to see which file is in use.
+#
+# cache      request cache
+# classify   the self-hosted model that reads each prompt and selects the models
+# providers  how to reach each model, and what each model can do
+# unify      how cruxai selects one answer after a fan-out
+#
+# The keys of each mapping are in alphabetical order. The providers are in the
+# alphabetical order of their provider names.
+#
+# A model choice is {fast: true, model: ..., provider: ..., reasoning: ...}.
+# reasoning and fast are optional. When a choice has no reasoning value, cruxai uses the
+# last value of an ollama model, and sends no value for a hosted model. When a choice
+# has no fast value, cruxai does not ask for fast mode.
+#
+# Put a text value in quotes when it contains ": " or starts with a special character.
+
+# ---------- Cache ----------
+cache:
+  enabled: true
+  # path: /custom/cache/dir   # default: the platform user cache directory for cruxai
+  ttl_days: 30             # 1 or more
+
+# ---------- Classify ----------
+# The Classify model reads each prompt and selects one or more models from all the
+# models above. provider must be ollama: the prompt does not go to a hosted provider
+# before Classify sends it there. If this model is not available, cruxai stops with an error.
+classify:
+  fanout_max: 3            # 2 or more. Maximum number of models in a fan-out.
+  fanout_threshold: 0.6    # 0 to 1. Confidence below this value -> fan out.
+  model: qwen3:4b
+  provider: ollama
+  reasoning: none          # optional. Classify needs a fast answer.
+
+# ---------- Providers ----------
+# api_key_env   Name of the environment variable that contains the API key.
+#               A hosted provider needs api_key_file or api_key_env. Never put the key here.
+# api_key_file  Path of a file that contains only the API key. A relative path starts
+#               at the directory of this file. It has precedence over api_key_env.
+# max_retries   Optional. 0 or more. Default 2.
+# models        One or more models. Each model has these keys:
+#   context       Optional. Maximum input tokens.
+#   cost_in       Optional. USD per 1 million input tokens.
+#   cost_out      Optional. USD per 1 million output tokens.
+#   description   Required. What the model does well, and its speed and cost.
+#                 The Classify model reads this text to select a model.
+#   fast          Optional, hosted models only. true if the model has a fast mode.
+#   model         The name that the provider uses. A name occurs one time in a provider.
+#   reasoning     Optional. The values that the model accepts, from lowest to highest.
+#                 For ollama models, LiteLLM accepts none, low, medium, and high.
+#   url           Required, ollama models only. The url of the Ollama server that has the
+#                 model. cruxai uses only the url: it does not start the server or load models.
+# provider      "ollama", or a hosted LiteLLM provider such as "anthropic" or "openai".
+#               Each provider occurs in one entry only.
+# timeout       Optional. A duration: 500ms, 15s, 2m, or 1h. Default 2m.
+# url           Optional, hosted providers only (gateway or proxy).
+providers:
+  - api_key_env: ANTHROPIC_API_KEY
+    # api_key_file: keys/anthropic
+    models:
+      - description: "Fast, low-cost hosted model. Clear questions, short code, extraction, and formatting."
+        model: claude-haiku-5-5
+      - description: "Strong general model. Most coding, analysis, and writing tasks. Balanced speed and cost."
+        model: claude-sonnet-5-5
+        reasoning: [low, medium, high]
+      - description: "Hardest problems: deep reasoning, large codebases, research, long documents. Slowest and most expensive."
+        fast: true
+        model: claude-opus-5-5
+        reasoning: [low, medium, high, max]
+    provider: anthropic
+
+  - api_key_env: GEMINI_API_KEY
+    # api_key_file: keys/gemini
+    models:
+      - context: 1048576
+        cost_in: 0.3
+        cost_out: 2.5
+        description: "Fastest and lowest-cost hosted model. High-volume simple tasks: translation, summaries, extraction to JSON."
+        model: gemini-3.5-flash-lite
+        reasoning: [minimal, low, medium, high]
+      - context: 1048576
+        cost_in: 1.5
+        cost_out: 7.5
+        description: "Fast general model. Everyday coding, agent tasks, and questions about images, audio, video, and PDFs."
+        model: gemini-4-hydrogen
+        reasoning: [low, medium, high, xhigh]
+      - context: 1048576
+        cost_in: 4
+        cost_out: 20
+        description: "Strongest reasoning, deliberate. Long multi-step work and careful checks of results. Slow and expensive."
+        model: gemini-4-carbon
+        reasoning: [low, medium, high]
+    provider: gemini
+
+  - models:
+      - context: 32768
+        description: "Small and fast. Short factual answers, simple rewrites, classification. Weak at multi-step reasoning."
+        model: qwen3:4b
+        reasoning: [none, high]
+        url: http://localhost:11434
+      - context: 32768
+        description: "Medium local model. Everyday questions, short code, summaries. Free, but slower than hosted models."
+        model: qwen3:14b
+        reasoning: [none, high]
+        url: http://localhost:11500
+    provider: ollama
+    timeout: 15s
+
+  - api_key_env: OPENAI_API_KEY
+    # api_key_file: keys/openai
+    models:
+      - context: 922000
+        cost_in: 0.1
+        cost_out: 0.5
+        description: "Most efficient model. Small, repeatable tasks at high volume. Lowest cost."
+        model: gpt-6-luna
+        reasoning: [none, minimal, low, medium, high, xhigh]
+      - context: 922000
+        cost_in: 2
+        cost_out: 10
+        description: "Everyday model. Coding, writing, analysis, and agent tasks. Balanced speed and cost."
+        model: gpt-6.2-sol
+        reasoning: [none, minimal, low, medium, high, xhigh]
+      - context: 922000
+        cost_in: 8
+        cost_out: 40
+        description: "Most capable model. Demanding engineering and analysis. Slowest and most expensive."
+        model: gpt-6.2-astra
+        reasoning: [none, minimal, low, medium, high, xhigh]
+    provider: openai
+
+# ---------- Unify ----------
+unify:
+  judge_model: {model: claude-sonnet-5-5, provider: anthropic, reasoning: medium}
+  strategy: judge          # judge | vote

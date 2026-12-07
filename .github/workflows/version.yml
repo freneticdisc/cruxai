@@ -1,0 +1,128 @@
+# The version check. ci.yml calls it for a pull request to main, and release.yml calls it before a build.
+# It fails when the version in pyproject.toml is not in its normalized form, is not higher than the latest v* tag,
+# or is already on PyPI or in a GitHub release. It also fails when it cannot get the data for one of these checks.
+name: version
+
+on:
+  workflow_call:
+    outputs:
+      version:
+        description: The version in pyproject.toml.
+        value: ${{ jobs.check.outputs.version }}
+      prerelease:
+        description: true when the version is a pre-release (a, b, rc, or dev), else false.
+        value: ${{ jobs.check.outputs.prerelease }}
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # The checkout keeps no credentials, so git cannot read the tags of a private repository.
+          # The API uses the run token. It reads all pages, 100 tags on each page.
+          tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq '.[].name')" \
+            || { echo "cannot get the tags: the GitHub API request failed" >&2; exit 1; }
+
+          # Exit code 2: the version form is not valid, so stop. Exit code 1: a tag stops the release.
+          rc=0
+          version="$(TAGS="$tags" uv run --no-project --with packaging python - <<'PY'
+          import os
+          import sys
+          import tomllib
+
+          from packaging.version import InvalidVersion, Version
+
+          with open("pyproject.toml", "rb") as file:
+              version = tomllib.load(file)["project"]["version"]
+          print(version)
+
+          try:
+              parsed = Version(version)
+          except InvalidVersion:
+              print(f"version '{version}' is not a valid version", file=sys.stderr)
+              sys.exit(2)
+          if parsed.local is not None:
+              print(f"version {version} has a local part (+{parsed.local}): PyPI does not accept local versions", file=sys.stderr)
+              sys.exit(2)
+          if len(parsed.release) > 3:
+              print(f"version {version} has more than three release numbers: use major.minor.patch", file=sys.stderr)
+              sys.exit(2)
+          # PEP 440 keeps 0.2 as 0.2. The normalized form here has three release numbers, as `uv version --bump` writes.
+          epoch = f"{parsed.epoch}!" if parsed.epoch else ""
+          release = ".".join(str(number) for number in parsed.release)
+          suffix = str(parsed)[len(epoch) + len(release):]
+          normal = epoch + ".".join(str(number) for number in (*parsed.release, 0, 0)[:3]) + suffix
+          if normal != version:
+              print(f"version {version} is not in its normalized form: use {normal}", file=sys.stderr)
+              sys.exit(2)
+
+          released = []
+          for tag in os.environ["TAGS"].split():
+              try:
+                  released.append(Version(tag.removeprefix("v")))
+              except InvalidVersion:
+                  continue
+          latest = max(released, default=None)
+          if parsed in released:
+              print(f"the tag v{version} already exists", file=sys.stderr)
+              sys.exit(1)
+          if latest is not None and parsed <= latest:
+              print(f"version {version} is not higher than the latest released version {latest} (tag v{latest})", file=sys.stderr)
+              sys.exit(1)
+          PY
+          )" || rc=$?
+          if [ -z "$version" ] || [ "$rc" -gt 1 ]; then
+            exit 1
+          fi
+          failed=$rc
+
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+            "https://pypi.org/pypi/cruxai/${version}/json")" \
+            || { echo "cannot get the PyPI data" >&2; exit 1; }
+          case "$status" in
+            200) echo "PyPI already has cruxai ${version}" >&2; failed=1 ;;
+            404) ;;
+            *) echo "cannot get the PyPI data: HTTP ${status}" >&2; exit 1 ;;
+          esac
+
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${version}")" \
+            || { echo "cannot get the GitHub data" >&2; exit 1; }
+          case "$status" in
+            200) echo "a GitHub release for the tag v${version} already exists" >&2; failed=1 ;;
+            404) ;;
+            *) echo "cannot get the GitHub data: HTTP ${status}" >&2; exit 1 ;;
+          esac
+
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          # The version is in its normalized form here, so a pre-release has a, b, rc, or .dev and a number.
+          prerelease=false
+          if [[ "$version" =~ (a|b|rc|\.dev)[0-9]+ ]]; then
+            prerelease=true
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+          echo "version ${version} can be released"

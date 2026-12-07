@@ -1,0 +1,64 @@
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+context: |
+  Language:
+  - Write all text in ASD-STE100 Simplified Technical English. This includes artifacts, docstrings, and code comments.
+
+  Product:
+  - crux is a local-first LLM router. Its pipeline has four stages: Classify, Route, Unify, eXecute.
+  - Classify: a local Ollama model triages each prompt. Triage must not send the prompt to a hosted provider.
+  - Route: the tool selects one model, or fans out to more models when the best route is ambiguous.
+  - Unify: the tool ranks the fan-out answers and returns the best answer.
+  - Cache: the tool caches full requests and subcomponents (sub-requests and reasoning steps).
+
+  Tech stack:
+  - Use Python ">=3.15,<3.16". Do not add code for compatibility with older versions.
+  - Use uv for environments, dependencies, and runs.
+  - Use LiteLLM as the only LLM client. Do not call provider SDKs directly.
+  - Use the "ollama_chat/<model>" prefix for Ollama models.
+  - Use the async LiteLLM API (acompletion) and asyncio for fan-out calls.
+  - Use platformdirs for config, cache, and data paths.
+  - Use pytest for tests, ruff for lint and format, and mypy (strict) for types.
+
+  Conventions:
+  - Keep code minimal and self-contained. Do not add abstractions that you do not need.
+  - Use specific imports (from x import y).
+  - Read API keys and base URLs from environment variables or config. Do not hard-code secrets.
+  - Do not write API keys to the cache or to logs.
+  - Keep model names, capabilities, and costs in config, not in code.
+  - Mock all LiteLLM calls in tests. Tests must not call a live LLM or use the real cache directory.
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules below.
+operations:
+  apply:
+    guidance:
+      - "Run all checks: uv run ruff format --check, uv run ruff check, uv run mypy, uv run pytest."
+      - "Write commit messages that follow Conventional Commits 1.0.0: https://www.conventionalcommits.org/en/v1.0.0/"
+      - "Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert. Scopes: classify, route, unify, execute, cache."
+      - Write the message from the staged diff. Name the specific behavior that changed. Do not invent issue IDs, motivations, or test results.
+      - Use the body only for the reason, the risk, or the migration steps.
+      - Do not put secrets or sensitive data in the message. Put unrelated changes in separate commits.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+rules:
+  design:
+    - Show how the tool selects the provider and the model, and when it fans out.
+    - Specify retry, timeout, and fallback behavior.
+    - Specify the cache key, the invalidation rule, and the effect on latency and cost.
+    - If the change uses streaming, specify the streaming behavior.
+  proposal:
+    - State the pipeline stages (Classify, Route, Unify, eXecute) and the cache layers that the change affects.
+    - State the out-of-scope items.
+  specs:
+    - Specify the behavior for provider errors, timeouts, and an unavailable Ollama server.
+    - Specify the behavior for a cache hit, a cache miss, and a stale cache entry.
+  tasks:
+    - Put a test task with each implementation task.
+    - Add a final task to run all checks.
+
+schema: spec-driven

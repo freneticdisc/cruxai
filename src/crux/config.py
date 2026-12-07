@@ -1,14 +1,28 @@
 """Configuration schema, file lookup, load, and error report."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 from importlib.resources import files
 from os import environ
 from pathlib import Path
-from tomllib import TOMLDecodeError, loads
-from typing import Literal
+from re import fullmatch
+from typing import Annotated, Literal, Self
 
 from platformdirs import user_cache_dir, user_config_dir
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Discriminator,
+    Field,
+    Tag,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from ruamel.yaml import YAML
+from ruamel.yaml.constructor import DuplicateKeyError
+from ruamel.yaml.error import MarkedYAMLError, YAMLError
 
 APP_NAME = "crux"
 ENV_VAR = "CRUX_CONFIG"
@@ -18,65 +32,130 @@ SOURCE_ENV = f"{ENV_VAR} environment variable"
 SOURCE_USER = "user configuration file"
 SOURCE_BUNDLED = "bundled default"
 
-LOCAL_PREFIX = "ollama_chat/"
-OLLAMA_PREFIXES = ("ollama/", "ollama_chat/")
+OLLAMA = "ollama"
+OLLAMA_PREFIX = "ollama_chat/"
+
+_UNITS = {
+    "ms": timedelta(milliseconds=1),
+    "s": timedelta(seconds=1),
+    "m": timedelta(minutes=1),
+    "h": timedelta(hours=1),
+}
+_DURATION_ERROR = 'must be a positive whole number and one unit (ms, s, m, h), for example "15s"'
 
 
 class ConfigError(Exception):
     """The configuration file is missing or is not valid. The message is the full report."""
 
 
+def parse_duration(value: object) -> object:
+    """Change a duration string such as "15s" to a timedelta."""
+    if isinstance(value, timedelta):
+        return value
+    match = fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value) if isinstance(value, str) else None
+    if match is None:
+        raise ValueError(_DURATION_ERROR)
+    return int(match[1]) * _UNITS[match[2]]
+
+
+Duration = Annotated[timedelta, BeforeValidator(parse_duration)]
+
+
 class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class ModelSpec(_Section):
-    """One model in the registry."""
+class ModelEntry(_Section):
+    """One model of a provider: what it can do."""
 
-    id: str = Field(min_length=1)
-    local: bool = False
+    model: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    reasoning: list[str] | None = Field(default=None, min_length=1)
+    fast: bool = False
     context: int | None = Field(default=None, gt=0)
     cost_in: float | None = Field(default=None, ge=0)
     cost_out: float | None = Field(default=None, ge=0)
-    api_key_env: str | None = None
-    api_base: str | None = None
+
+    @field_validator("reasoning")
+    @classmethod
+    def _values_occur_one_time(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError("each value must occur one time")
+        return value
 
 
-class OllamaSettings(_Section):
-    base_url: str = "http://localhost:11434"
-    keep_alive: str = "10m"
+class OllamaModel(ModelEntry):
+    """A model on an Ollama server. The tool uses only the url of the server."""
+
+    url: str = Field(min_length=1)
 
 
-class DefaultsSettings(_Section):
-    local_model: str
-    timeout_s: float = Field(default=120, gt=0)
+class _ProviderBase(_Section):
+    api_key_file: Path | None = None
+    api_key_env: str | None = Field(default=None, min_length=1)
+    timeout: Duration = timedelta(minutes=2)
     max_retries: int = Field(default=2, ge=0)
 
 
+class OllamaProvider(_ProviderBase):
+    """The self-hosted Ollama models. Each model has the url of its server."""
+
+    provider: Literal["ollama"]
+    models: list[OllamaModel] = Field(min_length=1)
+
+
+class HostedProvider(_ProviderBase):
+    """A hosted provider. The url is optional, for a gateway or proxy."""
+
+    provider: str = Field(min_length=1)
+    url: str | None = Field(default=None, min_length=1)
+    models: list[ModelEntry] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _has_key_source(self) -> Self:
+        if self.api_key_file is None and self.api_key_env is None:
+            raise ValueError("a hosted provider needs api_key_file or api_key_env")
+        return self
+
+
+def _provider_kind(value: object) -> str:
+    provider = value.get("provider") if isinstance(value, dict) else getattr(value, "provider", None)
+    return OLLAMA if provider == OLLAMA else "hosted"
+
+
+# The tag selects one shape, so an error in an entry gives the errors for that shape only.
+Provider = Annotated[
+    Annotated[OllamaProvider, Tag(OLLAMA)] | Annotated[HostedProvider, Tag("hosted")],
+    Discriminator(_provider_kind),
+]
+_TAGS = {OLLAMA, "hosted"}
+
+
+class ModelChoice(_Section):
+    """A setting that selects a model, with optional reasoning value and fast mode."""
+
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    reasoning: str | None = None
+    fast: bool | None = None
+
+
 class ClassifySettings(_Section):
-    model: str
-    timeout_s: float = Field(default=15, gt=0)
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    reasoning: str | None = None
     fanout_threshold: float = Field(default=0.6, ge=0, le=1)
-    on_unavailable: Literal["fallback", "fail"] = "fallback"
-
-
-class RouteSettings(_Section):
-    simple: list[str] = Field(min_length=1)
-    moderate: list[str] = Field(min_length=1)
-    complex: list[str] = Field(min_length=1)
-    fallback: str
     fanout_max: int = Field(default=3, ge=2)
+
+    @property
+    def choice(self) -> ModelChoice:
+        """Return the Classify model as a model choice."""
+        return ModelChoice(provider=self.provider, model=self.model, reasoning=self.reasoning)
 
 
 class UnifySettings(_Section):
     strategy: Literal["judge", "vote"] = "judge"
-    judge_model: str
-
-
-class SessionSettings(_Section):
-    refine_mode: Literal["fold", "revise"] = "fold"
-    rewrite_model: str
-    show_rewrite: bool = True
+    judge_model: ModelChoice
 
 
 class CacheSettings(_Section):
@@ -90,19 +169,82 @@ class CacheSettings(_Section):
         return self.path if self.path is not None else Path(user_cache_dir(APP_NAME))
 
 
+@dataclass(frozen=True)
+class ResolvedModel:
+    """A model with the provider entry that serves it."""
+
+    settings: OllamaProvider | HostedProvider
+    entry: ModelEntry
+
+    @property
+    def provider(self) -> str:
+        return self.settings.provider
+
+    @property
+    def model(self) -> str:
+        return self.entry.model
+
+    @property
+    def litellm_id(self) -> str:
+        """Return the LiteLLM model string."""
+        if self.provider == OLLAMA:
+            return f"{OLLAMA_PREFIX}{self.model}"
+        return f"{self.provider}/{self.model}"
+
+    @property
+    def api_base(self) -> str | None:
+        if isinstance(self.entry, OllamaModel):
+            return self.entry.url
+        return self.settings.url if isinstance(self.settings, HostedProvider) else None
+
+    @property
+    def timeout_s(self) -> float:
+        return self.settings.timeout.total_seconds()
+
+    @property
+    def max_retries(self) -> int:
+        return self.settings.max_retries
+
+
+@dataclass(frozen=True)
+class ResolvedChoice:
+    """A model choice with the values that the tool sends."""
+
+    target: ResolvedModel
+    reasoning: str | None
+    fast: bool
+
+
 # A section that is not in the file validates as an empty table. Thus the
-# report names each missing setting, for example "defaults.local_model".
+# report names each missing setting, for example "unify.judge_model".
 class Config(_Section):
     """The full crux configuration."""
 
-    models: dict[str, ModelSpec] = Field(min_length=1)
-    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
-    defaults: DefaultsSettings = Field(default_factory=dict, validate_default=True)
-    classify: ClassifySettings = Field(default_factory=dict, validate_default=True)
-    route: RouteSettings = Field(default_factory=dict, validate_default=True)
+    providers: list[Provider] = Field(min_length=1)
+    classify: ClassifySettings
     unify: UnifySettings = Field(default_factory=dict, validate_default=True)
-    session: SessionSettings = Field(default_factory=dict, validate_default=True)
     cache: CacheSettings = Field(default_factory=CacheSettings)
+
+    def catalog(self) -> list[ResolvedModel]:
+        """Return all models of all providers. Classify selects from these models."""
+        return [ResolvedModel(settings, entry) for settings in self.providers for entry in settings.models]
+
+    def find(self, provider: str, model: str) -> ResolvedModel | None:
+        """Return the model of the provider, or None if it is not configured."""
+        return next(
+            (item for item in self.catalog() if item.provider == provider and item.model == model),
+            None,
+        )
+
+    def resolve(self, choice: ModelChoice) -> ResolvedChoice:
+        """Return the model and the reasoning and fast values to send for the choice."""
+        target = self.find(choice.provider, choice.model)
+        if target is None:
+            raise ConfigError(f"crux: no model '{choice.model}' for provider '{choice.provider}'")
+        reasoning = choice.reasoning
+        if reasoning is None and target.provider == OLLAMA and target.entry.reasoning:
+            reasoning = target.entry.reasoning[-1]
+        return ResolvedChoice(target, reasoning, bool(choice.fast))
 
 
 @dataclass(frozen=True)
@@ -120,54 +262,98 @@ _MESSAGES = {
 }
 
 
-def check_references(config: Config) -> list[Issue]:
-    """Check the alias references and the local-model rules. Return all errors."""
+def _uniqueness_issues(config: Config) -> list[Issue]:
     issues: list[Issue] = []
+    providers: set[str] = set()
+    for i, settings in enumerate(config.providers):
+        where = f"providers[{i}]"
+        if settings.provider in providers:
+            issues.append(Issue(f"{where}.provider", f"provider '{settings.provider}' is in more than one entry"))
+        providers.add(settings.provider)
 
-    for alias, model in config.models.items():
-        if model.local and not model.id.startswith(LOCAL_PREFIX):
-            issues.append(
-                Issue(
-                    f"models.{alias}",
-                    f"a local model must have an id that starts with '{LOCAL_PREFIX}'",
-                )
-            )
-        if not model.local and model.id.startswith(OLLAMA_PREFIXES):
-            issues.append(Issue(f"models.{alias}", "an Ollama model must have 'local = true'"))
-
-    references: list[tuple[str, str]] = [
-        ("defaults.local_model", config.defaults.local_model),
-        ("classify.model", config.classify.model),
-        *((f"route.simple.{i}", alias) for i, alias in enumerate(config.route.simple)),
-        *((f"route.moderate.{i}", alias) for i, alias in enumerate(config.route.moderate)),
-        *((f"route.complex.{i}", alias) for i, alias in enumerate(config.route.complex)),
-        ("route.fallback", config.route.fallback),
-        ("unify.judge_model", config.unify.judge_model),
-        ("session.rewrite_model", config.session.rewrite_model),
-    ]
-    for path, alias in references:
-        if alias not in config.models:
-            issues.append(Issue(path, f"unknown model alias '{alias}': add a [models.{alias}] table"))
-
-    # These models read the prompt before routing. The prompt must stay on this computer.
-    for path, alias in (
-        ("defaults.local_model", config.defaults.local_model),
-        ("classify.model", config.classify.model),
-        ("session.rewrite_model", config.session.rewrite_model),
-    ):
-        target = config.models.get(alias)
-        if target is not None and not target.local:
-            issues.append(Issue(path, "must be a local model"))
-
+        names: set[str] = set()
+        for j, entry in enumerate(settings.models):
+            path = f"{where}.models[{j}]"
+            if entry.model in names:
+                issues.append(Issue(f"{path}.model", f"model '{entry.model}' is in this provider more than one time"))
+            names.add(entry.model)
+            if isinstance(settings, OllamaProvider) and entry.fast:
+                issues.append(Issue(f"{path}.fast", "an ollama model cannot set fast"))
     return issues
+
+
+def _choice_issues(config: Config, path: str, choice: ModelChoice) -> list[Issue]:
+    target = config.find(choice.provider, choice.model)
+    if target is None:
+        return [Issue(path, f"no model '{choice.model}' for provider '{choice.provider}' in providers")]
+    issues: list[Issue] = []
+    values = target.entry.reasoning
+    if choice.reasoning is not None and values is None:
+        issues.append(Issue(f"{path}.reasoning", f"the model '{choice.model}' has no reasoning values"))
+    elif choice.reasoning is not None and values is not None and choice.reasoning not in values:
+        permitted = ", ".join(f"'{value}'" for value in values)
+        issues.append(Issue(f"{path}.reasoning", f"must be one of: {permitted}"))
+    if choice.fast and not target.entry.fast:
+        issues.append(Issue(f"{path}.fast", f"the model '{choice.model}' has no fast mode"))
+    return issues
+
+
+def check_rules(config: Config) -> list[Issue]:
+    """Check uniqueness, model references, reasoning and fast values, and triage. Return all errors."""
+    issues = _uniqueness_issues(config)
+    issues += _choice_issues(config, "classify", config.classify.choice)
+    issues += _choice_issues(config, "unify.judge_model", config.unify.judge_model)
+    # The Classify model reads the prompt before the tool selects a model.
+    if config.classify.provider != OLLAMA:
+        issues.append(Issue("classify.provider", "must be 'ollama': the prompt must not go to a hosted provider"))
+    return issues
+
+
+def read_api_key(settings: OllamaProvider | HostedProvider, config_dir: Path) -> str | None:
+    """Read the API key of the provider when the tool calls a model.
+
+    api_key_file has precedence. If the file is set but cannot give a key, raise
+    ConfigError and do not use api_key_env. Messages never contain the key.
+    """
+    if settings.api_key_file is not None:
+        path = settings.api_key_file.expanduser()
+        if not path.is_absolute():
+            path = config_dir / path
+        try:
+            key = path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeDecodeError) as error:
+            raise ConfigError(f"crux: cannot read the API key file: {path}: {error.__class__.__name__}") from None
+        if not key:
+            raise ConfigError(f"crux: the API key file is empty: {path}")
+        return key
+
+    if settings.api_key_env is not None:
+        key = environ.get(settings.api_key_env, "").strip()
+        if not key:
+            raise ConfigError(f"crux: the environment variable {settings.api_key_env} has no API key")
+        return key
+    return None
+
+
+def _location(loc: tuple[int | str, ...]) -> str:
+    """Make a path such as providers[0].models[1].description. Remove the union tag."""
+    path = ""
+    previous: int | str | None = None
+    for part in loc:
+        if isinstance(part, int):
+            path += f"[{part}]"
+        elif not (part in _TAGS and isinstance(previous, int)):
+            path += f".{part}" if path else part
+        previous = part
+    return path
 
 
 def _field_issues(error: ValidationError) -> list[Issue]:
     # Use only "loc" and "msg". Never use "input": it can contain a secret value.
     return [
         Issue(
-            ".".join(str(part) for part in item["loc"]),
-            _MESSAGES.get(item["type"], item["msg"]),
+            _location(item["loc"]),
+            _MESSAGES.get(item["type"], item["msg"].removeprefix("Value error, ")),
         )
         for item in error.errors(include_input=False, include_url=False)
     ]
@@ -180,20 +366,41 @@ def format_report(source: str, issues: list[Issue]) -> str:
     return "\n".join(lines)
 
 
+def _load_yaml(text: str) -> dict[str, object]:
+    """Read YAML 1.2 text. Plain words such as off and on stay strings, and a duplicate key is an error."""
+    # The "safe" loader makes only plain data. It does not run code from tags.
+    data = YAML(typ="safe", pure=True).load(text)
+    if not isinstance(data, dict):
+        raise ConfigError("must contain a mapping")
+    return data
+
+
+def _yaml_issue(error: MarkedYAMLError) -> Issue:
+    mark = error.problem_mark
+    where = f"line {mark.line + 1}, column {mark.column + 1}" if mark is not None else "file"
+    # The text of a duplicate-key error contains the value. Do not show it.
+    if isinstance(error, DuplicateKeyError):
+        return Issue(where, "duplicate key: the key occurs two times in this mapping")
+    return Issue(where, error.problem or "not valid YAML")
+
+
 def parse_config(text: str, source: str) -> Config:
     """Parse and validate configuration text. Raise ConfigError with the full report."""
     try:
-        data = loads(text)
-    except TOMLDecodeError as error:
-        issue = Issue(f"line {error.lineno}, column {error.colno}", error.msg)
-        raise ConfigError(format_report(source, [issue])) from None
+        data = _load_yaml(text)
+    except ConfigError as error:
+        raise ConfigError(format_report(source, [Issue("file", str(error))])) from None
+    except MarkedYAMLError as error:
+        raise ConfigError(format_report(source, [_yaml_issue(error)])) from None
+    except YAMLError:
+        raise ConfigError(format_report(source, [Issue("file", "not a valid YAML file")])) from None
 
     try:
         config = Config.model_validate(data)
     except ValidationError as error:
         raise ConfigError(format_report(source, _field_issues(error))) from None
 
-    issues = check_references(config)
+    issues = check_rules(config)
     if issues:
         raise ConfigError(format_report(source, issues))
     return config
@@ -201,17 +408,17 @@ def parse_config(text: str, source: str) -> Config:
 
 def bundled_path() -> Path:
     """Return the path of the bundled default configuration."""
-    return Path(str(files(APP_NAME).joinpath("config.toml")))
+    return Path(str(files(APP_NAME).joinpath("config.yaml")))
 
 
 def bundled_text() -> str:
     """Return the text of the bundled default configuration."""
-    return files(APP_NAME).joinpath("config.toml").read_text(encoding="utf-8")
+    return files(APP_NAME).joinpath("config.yaml").read_text(encoding="utf-8")
 
 
 def user_config_path() -> Path:
     """Return the path of the user configuration file. The file can be absent."""
-    return Path(user_config_dir(APP_NAME)) / "config.toml"
+    return Path(user_config_dir(APP_NAME)) / "config.yaml"
 
 
 def find_config(option: Path | None = None) -> tuple[Path, str]:

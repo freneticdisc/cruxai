@@ -12,7 +12,7 @@ from crux.config import Config, bundled_path, bundled_text, user_config_path
 from crux.session import Session
 
 STUB = "the pipeline is not available yet"
-INVALID = bundled_text().replace("fanout_max = 3", "fanout_max = 1")
+INVALID = bundled_text().replace("fanout_max: 3", "fanout_max: 1")
 
 
 def crux(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
@@ -43,7 +43,7 @@ def prompts(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 @pytest.fixture
 def invalid_config(tmp_path: Path) -> Path:
-    path = tmp_path / "bad.toml"
+    path = tmp_path / "bad.yaml"
     path.write_text(INVALID, encoding="utf-8")
     return path
 
@@ -96,13 +96,13 @@ def test_invalid_config_stops_one_shot(
 ) -> None:
     code, out, err = crux(capsys, "--config", str(invalid_config), "explain CRDTs")
     assert (code, out) == (1, "")
-    assert "route.fanout_max" in err
+    assert "classify.fanout_max" in err
     assert "Traceback" not in err
     assert prompts == []
 
 
 def test_missing_config_option(capsys: pytest.CaptureFixture[str], tmp_path: Path, prompts: list[str]) -> None:
-    missing = tmp_path / "missing.toml"
+    missing = tmp_path / "missing.yaml"
     code, _, err = crux(capsys, "--config", str(missing), "hello")
     assert code == 1
     assert str(missing) in err
@@ -184,7 +184,7 @@ def test_invalid_config_stops_interactive(
     monkeypatch.setattr("sys.stdin", Terminal(""))
     code, out, err = crux(capsys, "--config", str(invalid_config))
     assert (code, out, started) == (1, "", [])
-    assert "route.fanout_max" in err
+    assert "classify.fanout_max" in err
 
 
 # ---------- config path ----------
@@ -205,7 +205,7 @@ def test_config_path_user_file(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_config_path_env(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    path = tmp_path / "env.toml"
+    path = tmp_path / "env.yaml"
     path.write_text(bundled_text(), encoding="utf-8")
     monkeypatch.setenv("CRUX_CONFIG", str(path))
     _, out, _ = crux(capsys, "config", "path")
@@ -229,7 +229,7 @@ def test_config_show_invalid(capsys: pytest.CaptureFixture[str], invalid_config:
     code, out, err = crux(capsys, "config", "show", "--config", str(invalid_config))
     assert (code, out) == (1, "")
     assert f"crux: configuration is not valid: {invalid_config}" in err
-    assert "route.fanout_max" in err
+    assert "classify.fanout_max" in err
 
 
 # ---------- config init ----------

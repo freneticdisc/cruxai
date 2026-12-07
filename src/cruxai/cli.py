@@ -1,4 +1,4 @@
-"""The crux command: one-shot and interactive sessions, and the config subcommands."""
+"""The cruxai command: one-shot and interactive sessions, and the config subcommands."""
 
 import sys
 from pathlib import Path
@@ -6,7 +6,7 @@ from typing import Annotated, NoReturn
 
 from cyclopts import App, Parameter
 
-from crux.config import (
+from cruxai.config import (
     Config,
     ConfigError,
     bundled_text,
@@ -16,7 +16,7 @@ from crux.config import (
     read_config_text,
     user_config_path,
 )
-from crux.session import PipelineUnavailable, Session, run_loop, run_pipeline
+from cruxai.session import PipelineUnavailable, Session, run_loop, run_pipeline
 
 ConfigOption = Annotated[
     Path | None,
@@ -24,11 +24,11 @@ ConfigOption = Annotated[
 ]
 
 app = App(
-    name="crux",
+    name="cruxai",
     help=(
         "Local-first LLM router: Classify, Route, Unify, eXecute.\n\n"
         "Give a prompt to run one-shot, or give no prompt to start an interactive session. "
-        "For a prompt that starts with 'config', put '--' before it: crux -- config ..."
+        "For a prompt that starts with 'config', put '--' before it: cruxai -- config ..."
     ),
 )
 config_app = App(name="config", help="Show and make the configuration file.")
@@ -60,7 +60,7 @@ def run(*words: str, config: ConfigOption = None) -> None:
     if words:
         prompt = " ".join(words).strip()
         if not prompt:
-            _fail("crux: error: the prompt is empty", code=2)
+            _fail("cruxai: error: the prompt is empty", code=2)
         settings = _load(config)
         try:
             print(run_pipeline(Session(ask=prompt), settings))
@@ -69,14 +69,14 @@ def run(*words: str, config: ConfigOption = None) -> None:
         return
 
     if not sys.stdin.isatty():
-        _fail("crux: error: standard input is not a terminal: give a prompt as an argument", code=2)
+        _fail("cruxai: error: standard input is not a terminal: give a prompt as an argument", code=2)
     settings = _load(config)
     raise SystemExit(run_loop(settings))
 
 
 @config_app.command(name="path")
 def config_path(*, config: ConfigOption = None) -> None:
-    """Show the path and the source of the configuration file that crux uses."""
+    """Show the path and the source of the configuration file that cruxai uses."""
     try:
         path, source = find_config(config)
     except ConfigError as error:
@@ -87,7 +87,7 @@ def config_path(*, config: ConfigOption = None) -> None:
 
 @config_app.command(name="show")
 def config_show(*, config: ConfigOption = None) -> None:
-    """Validate the configuration file that crux uses, then show its text."""
+    """Validate the configuration file that cruxai uses, then show its text."""
     try:
         path, source = find_config(config)
         text = read_config_text(path, source)
@@ -108,12 +108,12 @@ def config_init(*, force: bool = False) -> None:
     """
     path = user_config_path()
     if path.exists() and not force:
-        _fail(f"crux: file exists: {path}. Use --force to replace it.")
+        _fail(f"cruxai: file exists: {path}. Use --force to replace it.")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(bundled_text(), encoding="utf-8")
     print(path)
 
 
 def main() -> None:
-    """Run the crux command."""
+    """Run the cruxai command."""
     app()

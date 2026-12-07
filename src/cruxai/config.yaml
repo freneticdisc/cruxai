@@ -1,29 +1,29 @@
-# crux configuration (YAML 1.2). Run `crux config path` to see which file is in use.
+# cruxai configuration (YAML 1.2). Run `cruxai config path` to see which file is in use.
 #
 # cache      request cache
 # classify   the self-hosted model that reads each prompt and selects the models
 # providers  how to reach each model, and what each model can do
-# unify      how crux selects one answer after a fan-out
+# unify      how cruxai selects one answer after a fan-out
 #
 # The keys of each mapping are in alphabetical order.
 #
 # A model choice is {fast: true, model: ..., provider: ..., reasoning: ...}.
-# reasoning and fast are optional. When a choice has no reasoning value, crux uses the
+# reasoning and fast are optional. When a choice has no reasoning value, cruxai uses the
 # last value of an ollama model, and sends no value for a hosted model. When a choice
-# has no fast value, crux does not ask for fast mode.
+# has no fast value, cruxai does not ask for fast mode.
 #
 # Put a text value in quotes when it contains ": " or starts with a special character.
 
 # ---------- Cache ----------
 cache:
   enabled: true
-  # path: /custom/cache/dir   # default: the platform user cache directory for crux
+  # path: /custom/cache/dir   # default: the platform user cache directory for cruxai
   ttl_days: 30             # 1 or more
 
 # ---------- Classify ----------
 # The Classify model reads each prompt and selects one or more models from all the
 # models above. provider must be ollama: the prompt does not go to a hosted provider
-# before Classify sends it there. If this model is not available, crux stops with an error.
+# before Classify sends it there. If this model is not available, cruxai stops with an error.
 classify:
   fanout_max: 3            # 2 or more. Maximum number of models in a fan-out.
   fanout_threshold: 0.6    # 0 to 1. Confidence below this value -> fan out.
@@ -48,7 +48,7 @@ classify:
 #   reasoning     Optional. The values that the model accepts, from lowest to highest.
 #                 For ollama models, LiteLLM accepts none, low, medium, and high.
 #   url           Required, ollama models only. The url of the Ollama server that has the
-#                 model. crux uses only the url: it does not start the server or load models.
+#                 model. cruxai uses only the url: it does not start the server or load models.
 # provider      "ollama", or a hosted LiteLLM provider such as "anthropic" or "openai".
 #               Each provider occurs in one entry only.
 # timeout       Optional. A duration: 500ms, 15s, 2m, or 1h. Default 2m.

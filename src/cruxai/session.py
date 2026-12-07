@@ -5,7 +5,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from importlib import import_module
 
-from crux.config import Config
+from cruxai.config import Config
 
 ASK_PROMPT = "ask> "
 REFINE_PROMPT = "refine> "
@@ -47,7 +47,8 @@ def run_pipeline(session: Session, config: Config) -> str:
     This is a stub. It does not call a model and it does not use the cache.
     """
     raise PipelineUnavailable(
-        "crux: the pipeline is not available yet. A later version adds the Classify, Route, Unify, and eXecute stages."
+        "cruxai: the pipeline is not available yet. "
+        "A later version adds the Classify, Route, Unify, and eXecute stages."
     )
 
 
@@ -83,7 +84,7 @@ def run_loop(
             elif command == "/help":
                 write(HELP)
             else:
-                write(f"crux: unknown command: {command}")
+                write(f"cruxai: unknown command: {command}")
                 write(HELP)
             continue
 

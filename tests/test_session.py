@@ -4,8 +4,8 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
-from crux.config import Config, bundled_text, parse_config
-from crux.session import HELP, PipelineUnavailable, Session, run_loop, run_pipeline
+from cruxai.config import Config, bundled_text, parse_config
+from cruxai.session import HELP, PipelineUnavailable, Session, run_loop, run_pipeline
 
 STUB = "the pipeline is not available yet"
 
@@ -44,7 +44,7 @@ def sessions(monkeypatch: pytest.MonkeyPatch) -> list[Session]:
         seen.append(Session(session.ask, list(session.refinements)))
         return real(session, config)
 
-    monkeypatch.setattr("crux.session.run_pipeline", record)
+    monkeypatch.setattr("cruxai.session.run_pipeline", record)
     return seen
 
 
@@ -105,7 +105,7 @@ def test_eof_and_interrupt_stop_with_code_0(config: Config, stop: type[BaseExcep
 def test_unknown_command(config: Config, sessions: list[Session]) -> None:
     console = Console(["/foo", "hello"])
     run_loop(config, console.read, console.write)
-    assert "crux: unknown command: /foo" in console.output
+    assert "cruxai: unknown command: /foo" in console.output
     assert HELP in console.output
     assert console.prompts[:2] == ["ask> ", "ask> "]
     assert sessions == [Session("hello", [])]

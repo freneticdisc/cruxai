@@ -24,8 +24,8 @@ from ruamel.yaml import YAML
 from ruamel.yaml.constructor import DuplicateKeyError
 from ruamel.yaml.error import MarkedYAMLError, YAMLError
 
-APP_NAME = "crux"
-ENV_VAR = "CRUX_CONFIG"
+APP_NAME = "cruxai"
+ENV_VAR = "CRUXAI_CONFIG"
 
 SOURCE_OPTION = "--config option"
 SOURCE_ENV = f"{ENV_VAR} environment variable"
@@ -218,7 +218,7 @@ class ResolvedChoice:
 # A section that is not in the file validates as an empty table. Thus the
 # report names each missing setting, for example "unify.judge_model".
 class Config(_Section):
-    """The full crux configuration."""
+    """The full cruxai configuration."""
 
     providers: list[Provider] = Field(min_length=1)
     classify: ClassifySettings
@@ -240,7 +240,7 @@ class Config(_Section):
         """Return the model and the reasoning and fast values to send for the choice."""
         target = self.find(choice.provider, choice.model)
         if target is None:
-            raise ConfigError(f"crux: no model '{choice.model}' for provider '{choice.provider}'")
+            raise ConfigError(f"cruxai: no model '{choice.model}' for provider '{choice.provider}'")
         reasoning = choice.reasoning
         if reasoning is None and target.provider == OLLAMA and target.entry.reasoning:
             reasoning = target.entry.reasoning[-1]
@@ -322,15 +322,15 @@ def read_api_key(settings: OllamaProvider | HostedProvider, config_dir: Path) ->
         try:
             key = path.read_text(encoding="utf-8").strip()
         except (OSError, UnicodeDecodeError) as error:
-            raise ConfigError(f"crux: cannot read the API key file: {path}: {error.__class__.__name__}") from None
+            raise ConfigError(f"cruxai: cannot read the API key file: {path}: {error.__class__.__name__}") from None
         if not key:
-            raise ConfigError(f"crux: the API key file is empty: {path}")
+            raise ConfigError(f"cruxai: the API key file is empty: {path}")
         return key
 
     if settings.api_key_env is not None:
         key = environ.get(settings.api_key_env, "").strip()
         if not key:
-            raise ConfigError(f"crux: the environment variable {settings.api_key_env} has no API key")
+            raise ConfigError(f"cruxai: the environment variable {settings.api_key_env} has no API key")
         return key
     return None
 
@@ -361,7 +361,7 @@ def _field_issues(error: ValidationError) -> list[Issue]:
 
 def format_report(source: str, issues: list[Issue]) -> str:
     """Make the error report for a configuration that is not valid."""
-    lines = [f"crux: configuration is not valid: {source}"]
+    lines = [f"cruxai: configuration is not valid: {source}"]
     lines += [f"  {issue.path}: {issue.message}" for issue in issues]
     return "\n".join(lines)
 
@@ -435,7 +435,7 @@ def find_config(option: Path | None = None) -> tuple[Path, str]:
         if value:
             path = Path(value).expanduser()
             if not path.is_file():
-                raise ConfigError(f"crux: configuration file not found: {path} (from the {source})")
+                raise ConfigError(f"cruxai: configuration file not found: {path} (from the {source})")
             return path, source
 
     user_path = user_config_path()
@@ -451,7 +451,7 @@ def read_config_text(path: Path, source: str) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        raise ConfigError(f"crux: cannot read configuration file: {path}: {error.__class__.__name__}") from None
+        raise ConfigError(f"cruxai: cannot read configuration file: {path}: {error.__class__.__name__}") from None
 
 
 def load_config(option: Path | None = None) -> tuple[Config, Path, str]:

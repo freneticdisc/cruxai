@@ -7,7 +7,7 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 from ruamel.yaml import YAML
 
-from crux.config import (
+from cruxai.config import (
     SOURCE_BUNDLED,
     SOURCE_ENV,
     SOURCE_OPTION,
@@ -154,7 +154,7 @@ def test_duplicate_key_has_line_and_no_value() -> None:
 
 def test_yaml_syntax_error_has_line_and_column() -> None:
     report = errors(edit("        description: small\n", "        description: [small\n"))
-    assert report.startswith("crux: configuration is not valid: test.yaml\n")
+    assert report.startswith("cruxai: configuration is not valid: test.yaml\n")
     assert "  line 7, column " in report
     assert "Traceback" not in report
 
@@ -537,7 +537,7 @@ def test_missing_key_file_does_not_stop_load() -> None:
 
 def test_report_has_file_and_all_value_errors() -> None:
     lines = errors(add_classify("  fanout_threshold: 1.5\n  fanout_max: 1\n")).splitlines()
-    assert lines[0] == "crux: configuration is not valid: test.yaml"
+    assert lines[0] == "cruxai: configuration is not valid: test.yaml"
     assert lines[1].startswith("  classify.fanout_threshold: ")
     assert lines[2].startswith("  classify.fanout_max: ")
     assert len(lines) == 3
@@ -569,10 +569,10 @@ def test_litellm_uses_bundled_cost_data(monkeypatch: pytest.MonkeyPatch) -> None
     import importlib
     from os import environ
 
-    import crux
+    import cruxai
 
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "False")
-    importlib.reload(crux)
+    importlib.reload(cruxai)
     assert environ["LITELLM_LOCAL_MODEL_COST_MAP"] == "True"
 
 
@@ -604,14 +604,14 @@ def test_lookup_ignores_old_toml_user_file() -> None:
 def test_lookup_env_has_priority_over_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     write_config(user_config_path())
     env = write_config(tmp_path / "env.yaml")
-    monkeypatch.setenv("CRUX_CONFIG", str(env))
+    monkeypatch.setenv("CRUXAI_CONFIG", str(env))
     assert find_config() == (env, SOURCE_ENV)
 
 
 def test_lookup_option_has_priority_over_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env = write_config(tmp_path / "env.yaml")
     option = write_config(tmp_path / "option.yaml")
-    monkeypatch.setenv("CRUX_CONFIG", str(env))
+    monkeypatch.setenv("CRUXAI_CONFIG", str(env))
     assert find_config(option) == (option, SOURCE_OPTION)
 
 
@@ -624,9 +624,29 @@ def test_lookup_missing_option_gives_error_and_no_fallback(tmp_path: Path) -> No
 
 def test_lookup_missing_env_gives_error_and_no_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     write_config(user_config_path())
-    monkeypatch.setenv("CRUX_CONFIG", str(tmp_path / "missing.yaml"))
-    with pytest.raises(ConfigError, match="CRUX_CONFIG"):
+    monkeypatch.setenv("CRUXAI_CONFIG", str(tmp_path / "missing.yaml"))
+    with pytest.raises(ConfigError, match="CRUXAI_CONFIG"):
         find_config()
+
+
+def test_lookup_ignores_old_env_variable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    old = write_config(tmp_path / "old.yaml")
+    monkeypatch.setenv("CRUX_CONFIG", str(old))
+    assert find_config() == (bundled_path(), SOURCE_BUNDLED)
+
+
+def test_user_directories_use_the_cruxai_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    names: list[str] = []
+
+    def directory(appname: str) -> str:
+        names.append(appname)
+        return f"/dirs/{appname}"
+
+    monkeypatch.setattr("cruxai.config.user_config_dir", directory)
+    monkeypatch.setattr("cruxai.config.user_cache_dir", directory)
+    assert user_config_path() == Path("/dirs/cruxai/config.yaml")
+    assert parse_config(SMALL, "test.yaml").cache.resolved_path == Path("/dirs/cruxai")
+    assert names == ["cruxai", "cruxai"]
 
 
 def test_load_config_validates_the_file_it_finds(tmp_path: Path) -> None:

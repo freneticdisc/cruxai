@@ -1,5 +1,5 @@
 [project]
-name = "crux"
+name = "cruxai"
 version = "0.1.0"
 description = "Local-first LLM router: Classify, Route, Unify, eXecute."
 readme = "README.md"
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-crux = "crux.cli:main"
+cruxai = "cruxai.cli:main"
 
 [build-system]
 requires = ["uv_build"]

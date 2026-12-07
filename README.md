@@ -1,4 +1,4 @@
-# crux
+# cruxai
 
 **C**lassify · **R**oute · **U**nify · e**X**ecute
 
@@ -14,21 +14,21 @@
 
 ## Usage
 
-crux needs Python 3.15 and [uv](https://docs.astral.sh/uv/). In this repository, run the command with `uv run crux`.
+cruxai needs Python 3.15 and [uv](https://docs.astral.sh/uv/). In this repository, run the command with `uv run cruxai`.
 
-**One-shot mode.** Give a prompt as arguments. crux runs the pipeline one time, writes the answer, and stops. You can
+**One-shot mode.** Give a prompt as arguments. cruxai runs the pipeline one time, writes the answer, and stops. You can
 type the words without quotes. Use quotes for shell characters such as `?`.
 
 ```sh
-uv run crux "explain CRDTs"
-uv run crux explain CRDTs
+uv run cruxai "explain CRDTs"
+uv run cruxai explain CRDTs
 ```
 
 **Interactive mode.** Give no prompt. The session is about one problem. Your first input is the initial ask (`ask> `).
 Each subsequent input refines that ask (`refine> `).
 
 ```sh
-uv run crux
+uv run cruxai
 ```
 
 Session commands:
@@ -45,32 +45,32 @@ The word `config` as the first argument selects the `config` subcommand. For a p
 `-`, put `--` before the prompt:
 
 ```sh
-uv run crux -- config "files in YAML or TOML?"
+uv run cruxai -- config "files in YAML or TOML?"
 ```
 
 > [!NOTE]
-> The pipeline stages are not available yet. For each prompt, crux tells you that the pipeline is not available. crux
-> does not send the prompt to a model.
+> The pipeline stages are not available yet. For each prompt, cruxai tells you that the pipeline is not available.
+> cruxai does not send the prompt to a model.
 
 Exit codes: `0` success, `1` runtime or configuration error, `2` usage error.
 
 ## Configuration
 
-crux reads one YAML file, `config.yaml`. It uses the first file that it finds in this order:
+cruxai reads one YAML file, `config.yaml`. It uses the first file that it finds in this order:
 
 1. The `--config PATH` option.
-2. The `CRUX_CONFIG` environment variable.
-3. The user configuration file `config.yaml` in the platform user configuration directory for `crux`.
+2. The `CRUXAI_CONFIG` environment variable.
+3. The user configuration file `config.yaml` in the platform user configuration directory for `cruxai`.
 4. The bundled default configuration.
 
-If the `--config` option or `CRUX_CONFIG` gives a path and that file does not exist, crux stops with an error. It does
-not use another file.
+If the `--config` option or `CRUXAI_CONFIG` gives a path and that file does not exist, cruxai stops with an error. It
+does not use another file.
 
 ```sh
-uv run crux config path   # show the file that crux uses, its source, and the user configuration path
-uv run crux config show   # validate the file, then show its text
-uv run crux config init   # write the bundled default to the user configuration path
-uv run crux config init --force   # replace the user configuration file
+uv run cruxai config path   # show the file that cruxai uses, its source, and the user configuration path
+uv run cruxai config show   # validate the file, then show its text
+uv run cruxai config init   # write the bundled default to the user configuration path
+uv run cruxai config init --force   # replace the user configuration file
 ```
 
 The file has these sections:
@@ -78,11 +78,11 @@ The file has these sections:
 - `providers`: how to reach each model, and what each model can do.
 - `classify`: the self-hosted model that reads each prompt and selects one or more models from all the configured
   models.
-- `unify`: how crux selects one answer after a fan-out.
+- `unify`: how cruxai selects one answer after a fan-out.
 - `cache`: the request cache.
 
 **Providers.** Each provider occurs in one entry, with a list of its models. Each Ollama model gives the `url` of the
-Ollama server that has it, so your models can run on different hosts or ports. crux uses only the `url`. It does not
+Ollama server that has it, so your models can run on different hosts or ports. cruxai uses only the `url`. It does not
 start the server or load models. A hosted provider, for example `anthropic`, can have an optional `url` for a gateway
 or proxy.
 
@@ -118,7 +118,7 @@ the values that the model accepts, from lowest to highest. For Ollama models, us
 LiteLLM changes other values to "thinking off". `fast: true` is only for hosted models that have a fast mode.
 
 > [!TIP]
-> Put a text value in quotes when it contains `: `, for example `description: "Hard problems: research."`. crux reads
+> Put a text value in quotes when it contains `: `, for example `description: "Hard problems: research."`. cruxai reads
 > the file as YAML 1.2, so words such as `off`, `on`, `yes`, and `no` stay text. A key that occurs two times in one
 > section is an error.
 
@@ -136,9 +136,9 @@ unify:
   judge_model: {model: claude-sonnet-5-5, provider: anthropic, reasoning: medium}
 ```
 
-When a choice has no `reasoning` value, crux uses the highest value of an Ollama model, and sends no value for a hosted
-model. When a choice has no `fast` value, crux does not ask for fast mode. If the Classify model is not available, crux
-stops with an error. It does not send the prompt to another model.
+When a choice has no `reasoning` value, cruxai uses the highest value of an Ollama model, and sends no value for a
+hosted model. When a choice has no `fast` value, cruxai does not ask for fast mode. If the Classify model is not
+available, cruxai stops with an error. It does not send the prompt to another model.
 
 **API keys.** Do not put an API key in the file. A hosted provider needs `api_key_file`, `api_key_env`, or both:
 
@@ -146,12 +146,13 @@ stops with an error. It does not send the prompt to another model.
   configuration file.
 - `api_key_env`: the name of the environment variable that has the key.
 
-When both are set, crux uses the file only. If the file is missing or empty, crux stops with an error. crux reads the
-key when it calls the model, not when it loads the configuration.
+When both are set, cruxai uses the file only. If the file is missing or empty, cruxai stops with an error. cruxai reads
+the key when it calls the model, not when it loads the configuration.
 
-crux rejects keys that the schema does not define, for example `api_key`. The error report does not show setting
+cruxai rejects keys that the schema does not define, for example `api_key`. The error report does not show setting
 values.
 
 > [!IMPORTANT]
-> Earlier versions used `config.toml`. crux does not read that file: without a `config.yaml`, it uses the bundled
-> default. Run `uv run crux config init` to write `config.yaml`, then copy your models into it.
+> Earlier versions were named `crux`. They used `config.toml` in the `crux` user configuration directory and the
+> `CRUX_CONFIG` environment variable. cruxai reads none of these: without a `config.yaml` in the `cruxai` directory, it
+> uses the bundled default. Run `uv run cruxai config init` to write `config.yaml`, then copy your models into it.

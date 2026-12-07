@@ -5,7 +5,8 @@
 # providers  how to reach each model, and what each model can do
 # unify      how cruxai selects one answer after a fan-out
 #
-# The keys of each mapping are in alphabetical order.
+# The keys of each mapping are in alphabetical order. The providers are in the
+# alphabetical order of their provider names.
 #
 # A model choice is {fast: true, model: ..., provider: ..., reasoning: ...}.
 # reasoning and fast are optional. When a choice has no reasoning value, cruxai uses the
@@ -54,6 +55,43 @@ classify:
 # timeout       Optional. A duration: 500ms, 15s, 2m, or 1h. Default 2m.
 # url           Optional, hosted providers only (gateway or proxy).
 providers:
+  - api_key_env: ANTHROPIC_API_KEY
+    # api_key_file: keys/anthropic
+    models:
+      - description: "Fast, low-cost hosted model. Clear questions, short code, extraction, and formatting."
+        model: claude-haiku-5-5
+      - description: "Strong general model. Most coding, analysis, and writing tasks. Balanced speed and cost."
+        model: claude-sonnet-5-5
+        reasoning: [low, medium, high]
+      - description: "Hardest problems: deep reasoning, large codebases, research, long documents. Slowest and most expensive."
+        fast: true
+        model: claude-opus-5-5
+        reasoning: [low, medium, high, max]
+    provider: anthropic
+
+  - api_key_env: GEMINI_API_KEY
+    # api_key_file: keys/gemini
+    models:
+      - context: 1048576
+        cost_in: 0.3
+        cost_out: 2.5
+        description: "Fastest and lowest-cost hosted model. High-volume simple tasks: translation, summaries, extraction to JSON."
+        model: gemini-3.5-flash-lite
+        reasoning: [minimal, low, medium, high]
+      - context: 1048576
+        cost_in: 1.5
+        cost_out: 7.5
+        description: "Fast general model. Everyday coding, agent tasks, and questions about images, audio, video, and PDFs."
+        model: gemini-4-hydrogen
+        reasoning: [low, medium, high, xhigh]
+      - context: 1048576
+        cost_in: 4
+        cost_out: 20
+        description: "Strongest reasoning, deliberate. Long multi-step work and careful checks of results. Slow and expensive."
+        model: gemini-4-carbon
+        reasoning: [low, medium, high]
+    provider: gemini
+
   - models:
       - context: 32768
         description: "Small and fast. Short factual answers, simple rewrites, classification. Weak at multi-step reasoning."
@@ -68,19 +106,28 @@ providers:
     provider: ollama
     timeout: 15s
 
-  - api_key_env: ANTHROPIC_API_KEY
-    # api_key_file: keys/anthropic
+  - api_key_env: OPENAI_API_KEY
+    # api_key_file: keys/openai
     models:
-      - description: "Fast, low-cost hosted model. Clear questions, short code, extraction, and formatting."
-        model: claude-haiku-5-5
-      - description: "Strong general model. Most coding, analysis, and writing tasks. Balanced speed and cost."
-        model: claude-sonnet-5-5
-        reasoning: [low, medium, high]
-      - description: "Hardest problems: deep reasoning, large codebases, research, long documents. Slowest and most expensive."
-        fast: true
-        model: claude-opus-5-5
-        reasoning: [low, medium, high, max]
-    provider: anthropic
+      - context: 922000
+        cost_in: 0.1
+        cost_out: 0.5
+        description: "Most efficient model. Small, repeatable tasks at high volume. Lowest cost."
+        model: gpt-6-luna
+        reasoning: [none, minimal, low, medium, high, xhigh]
+      - context: 922000
+        cost_in: 2
+        cost_out: 10
+        description: "Everyday model. Coding, writing, analysis, and agent tasks. Balanced speed and cost."
+        model: gpt-6.2-sol
+        reasoning: [none, minimal, low, medium, high, xhigh]
+      - context: 922000
+        cost_in: 8
+        cost_out: 40
+        description: "Most capable model. Demanding engineering and analysis. Slowest and most expensive."
+        model: gpt-6.2-astra
+        reasoning: [none, minimal, low, medium, high, xhigh]
+    provider: openai
 
 # ---------- Unify ----------
 unify:

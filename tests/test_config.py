@@ -102,11 +102,17 @@ def test_bundled_default_is_valid() -> None:
     config = parse_config(BUNDLED, "bundled")
     assert check_rules(config) == []
     assert [(m.litellm_id, m.api_base) for m in config.catalog()] == [
-        ("ollama_chat/qwen3:4b", "http://localhost:11434"),
-        ("ollama_chat/qwen3:14b", "http://localhost:11500"),
         ("anthropic/claude-haiku-5-5", None),
         ("anthropic/claude-sonnet-5-5", None),
         ("anthropic/claude-opus-5-5", None),
+        ("gemini/gemini-3.5-flash-lite", None),
+        ("gemini/gemini-4-hydrogen", None),
+        ("gemini/gemini-4-carbon", None),
+        ("ollama_chat/qwen3:4b", "http://localhost:11434"),
+        ("ollama_chat/qwen3:14b", "http://localhost:11500"),
+        ("openai/gpt-6-luna", None),
+        ("openai/gpt-6.2-sol", None),
+        ("openai/gpt-6.2-astra", None),
     ]
 
 
@@ -126,6 +132,11 @@ def unsorted_mappings(node: object, path: str = "file") -> list[str]:
 
 def test_bundled_default_keys_are_sorted() -> None:
     assert unsorted_mappings(YAML(typ="safe", pure=True).load(BUNDLED)) == []
+
+
+def test_bundled_default_providers_are_sorted() -> None:
+    names = [provider.provider for provider in parse_config(BUNDLED, "bundled").providers]
+    assert names == sorted(names)
 
 
 def test_bundled_default_is_valid_without_api_key(monkeypatch: pytest.MonkeyPatch) -> None:

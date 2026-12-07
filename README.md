@@ -157,3 +157,40 @@ values.
 > Earlier versions were named `crux`. They used `config.toml` in the `crux` user configuration directory and the
 > `CRUX_CONFIG` environment variable. cruxai reads none of these: without a `config.yaml` in the `cruxai` directory, it
 > uses the bundled default. Run `uv run cruxai config init` to write `config.yaml`, then copy your models into it.
+
+## Releases
+
+Each merge of a pull request to `main` is a release. The release publishes the wheel and the source distribution to
+[PyPI](https://pypi.org/project/cruxai/) as `cruxai`, then makes the tag `v<version>` and a GitHub release with the same
+files. To install a release, run `uv tool install cruxai`.
+
+**Bump the version in each pull request.** The required `version / check` check fails when the version in
+`pyproject.toml` is not higher than the latest `v*` tag, or when PyPI or a GitHub release already has it. Use `uv
+version`, which also updates `uv.lock`:
+
+```shell
+uv version --bump alpha    # 0.1.0a1 -> 0.1.0a2. Also: beta (0.1.0b1), rc (0.1.0rc1).
+uv version --bump stable   # 0.1.0a2 -> 0.1.0
+uv version --bump patch    # 0.1.0 -> 0.1.1. Also: minor, major.
+```
+
+The version must have three release numbers, for example `0.2.0` or `0.2.0a1`, and no local part such as `+abc`. Use
+`--bump stable` to leave a pre-release: `--bump patch` on `0.1.0a2` gives `0.1.1`, not `0.1.0`.
+
+The current versions are pre-releases (`a`, `b`, `rc`). While PyPI has only pre-releases of cruxai, `uv tool install
+cruxai` installs the latest one. After a stable release, use `uv tool install --prerelease allow cruxai` to get a newer
+pre-release.
+
+**A failed release.** The release stops before it builds when the commit does not come from a merged pull request, or
+when the version already exists. If a later job fails, for example the GitHub release, open the run in the Actions tab
+and select **Re-run failed jobs**. The job uses the files of the first build. A new full run of the same version fails,
+so a fix after a PyPI upload needs a new version.
+
+**Repository settings.** Set these one time:
+
+- PyPI: add a pending trusted publisher with project `cruxai`, owner `freneticdisc`, repository `cruxai`, workflow
+  `release.yml`, and environment `pypi`.
+- GitHub environment `pypi`: set the deployment branches to `main` only. A required reviewer is optional. With a
+  reviewer, each PyPI upload waits for an approval.
+- GitHub ruleset on `main`: require a pull request, require the status checks `checks / test` and `version / check`,
+  require branches to be up to date before a merge, block force pushes, and block deletions.

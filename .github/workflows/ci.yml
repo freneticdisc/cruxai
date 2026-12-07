@@ -1,0 +1,23 @@
+# The checks for each pull request and for each push to a branch other than main.
+# For a pull request to main, the version job checks that the version can be released.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches-ignore:
+      - main
+
+permissions: {}
+
+jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/checks.yml
+
+  version:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/version.yml

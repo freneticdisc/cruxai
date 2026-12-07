@@ -12,6 +12,7 @@ dependencies = [
     "litellm",
     "platformdirs",
     "pydantic",
+    "ruamel-yaml",
 ]
 
 [project.scripts]

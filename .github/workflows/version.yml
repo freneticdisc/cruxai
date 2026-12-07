@@ -33,12 +33,15 @@ jobs:
           enable-cache: false
       - id: check
         env:
+          GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
-          tags="$(git ls-remote --tags --refs origin 'refs/tags/v*' | cut -f2 | sed 's|^refs/tags/||')" \
-            || { echo "cannot get the tags: git ls-remote failed" >&2; exit 1; }
+          # The checkout keeps no credentials, so git cannot read the tags of a private repository.
+          # The API uses the run token. It reads all pages, 100 tags on each page.
+          tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq '.[].name')" \
+            || { echo "cannot get the tags: the GitHub API request failed" >&2; exit 1; }
 
           # Exit code 2: the version form is not valid, so stop. Exit code 1: a tag stops the release.
           rc=0

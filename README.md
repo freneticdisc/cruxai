@@ -56,11 +56,11 @@ Exit codes: `0` success, `1` runtime or configuration error, `2` usage error.
 
 ## Configuration
 
-crux reads one `config.toml` file. It uses the first file that it finds in this order:
+crux reads one YAML file, `config.yaml`. It uses the first file that it finds in this order:
 
 1. The `--config PATH` option.
 2. The `CRUX_CONFIG` environment variable.
-3. The user configuration file `config.toml` in the platform user configuration directory for `crux`.
+3. The user configuration file `config.yaml` in the platform user configuration directory for `crux`.
 4. The bundled default configuration.
 
 If the `--config` option or `CRUX_CONFIG` gives a path and that file does not exist, crux stops with an error. It does
@@ -73,19 +73,85 @@ uv run crux config init   # write the bundled default to the user configuration 
 uv run crux config init --force   # replace the user configuration file
 ```
 
-The file has a model registry (`[models.<alias>]`) and the sections `[ollama]`, `[defaults]`, `[classify]`, `[route]`,
-`[unify]`, `[session]`, and `[cache]`. The other sections refer to models by alias. Local models must have
-`local = true` and an `id` that starts with `ollama_chat/`. The models for `classify.model`, `session.rewrite_model`, and
-`defaults.local_model` must be local, so that the prompt stays on your computer during triage.
+The file has these sections:
 
-**API keys.** Do not put an API key in the file. Set `api_key_env` to the name of the environment variable that has the
-key:
+- `providers`: how to reach each model, and what each model can do.
+- `classify`: the self-hosted model that reads each prompt and selects one or more models from all the configured
+  models.
+- `unify`: how crux selects one answer after a fan-out.
+- `cache`: the request cache.
 
-```toml
-[models.sonnet]
-id = "anthropic/claude-sonnet-5-5"
-api_key_env = "ANTHROPIC_API_KEY"
+**Providers.** Each provider occurs in one entry, with a list of its models. Each Ollama model gives the `url` of the
+Ollama server that has it, so your models can run on different hosts or ports. crux uses only the `url`. It does not
+start the server or load models. A hosted provider, for example `anthropic`, can have an optional `url` for a gateway
+or proxy.
+
+```yaml
+providers:
+  - models:
+      - description: "Small and fast. Short factual answers and classification."
+        model: qwen3:4b
+        reasoning: [none, high]
+        url: http://192.168.1.20:11434
+      - description: "Medium local model. Everyday questions, short code, summaries."
+        model: qwen3:14b
+        reasoning: [none, high]
+        url: http://192.168.1.31:11500
+    provider: ollama
+    timeout: 15s              # optional. 500ms, 15s, 2m, or 1h. Default 2m.
+
+  - api_key_env: ANTHROPIC_API_KEY
+    max_retries: 2            # optional. Default 2.
+    models:
+      - description: "Strong general model. Most coding, analysis, and writing."
+        model: claude-sonnet-5-5
+        reasoning: [low, medium, high]
+      - description: "Hardest problems: deep reasoning, large codebases, research."
+        fast: true
+        model: claude-opus-5-5
+        reasoning: [low, medium, high, max]
+    provider: anthropic
 ```
+
+Each model must have a `description`. The Classify model reads the descriptions to select a model. `reasoning` gives
+the values that the model accepts, from lowest to highest. For Ollama models, use `none`, `low`, `medium`, or `high`:
+LiteLLM changes other values to "thinking off". `fast: true` is only for hosted models that have a fast mode.
+
+> [!TIP]
+> Put a text value in quotes when it contains `: `, for example `description: "Hard problems: research."`. crux reads
+> the file as YAML 1.2, so words such as `off`, `on`, `yes`, and `no` stay text. A key that occurs two times in one
+> section is an error.
+
+**Model choices.** A setting that selects a model uses the provider and the model name:
+
+```yaml
+classify:
+  fanout_max: 3
+  fanout_threshold: 0.6
+  model: qwen3:4b
+  provider: ollama            # must be ollama, so that the prompt stays self-hosted during triage
+  reasoning: none             # optional
+
+unify:
+  judge_model: {model: claude-sonnet-5-5, provider: anthropic, reasoning: medium}
+```
+
+When a choice has no `reasoning` value, crux uses the highest value of an Ollama model, and sends no value for a hosted
+model. When a choice has no `fast` value, crux does not ask for fast mode. If the Classify model is not available, crux
+stops with an error. It does not send the prompt to another model.
+
+**API keys.** Do not put an API key in the file. A hosted provider needs `api_key_file`, `api_key_env`, or both:
+
+- `api_key_file`: the path of a file that contains only the key. A relative path starts at the directory of the
+  configuration file.
+- `api_key_env`: the name of the environment variable that has the key.
+
+When both are set, crux uses the file only. If the file is missing or empty, crux stops with an error. crux reads the
+key when it calls the model, not when it loads the configuration.
 
 crux rejects keys that the schema does not define, for example `api_key`. The error report does not show setting
 values.
+
+> [!IMPORTANT]
+> Earlier versions used `config.toml`. crux does not read that file: without a `config.yaml`, it uses the bundled
+> default. Run `uv run crux config init` to write `config.yaml`, then copy your models into it.

@@ -15,7 +15,6 @@
 # Put a text value in quotes when it contains ": " or starts with a special character.
 
 # ---------- Cache ----------
-
 cache:
   enabled: true
   # path: /custom/cache/dir   # default: the platform user cache directory for crux
@@ -25,7 +24,6 @@ cache:
 # The Classify model reads each prompt and selects one or more models from all the
 # models above. provider must be ollama: the prompt does not go to a hosted provider
 # before Classify sends it there. If this model is not available, crux stops with an error.
-
 classify:
   fanout_max: 3            # 2 or more. Maximum number of models in a fan-out.
   fanout_threshold: 0.6    # 0 to 1. Confidence below this value -> fan out.
@@ -55,7 +53,6 @@ classify:
 #               Each provider occurs in one entry only.
 # timeout       Optional. A duration: 500ms, 15s, 2m, or 1h. Default 2m.
 # url           Optional, hosted providers only (gateway or proxy).
-
 providers:
   - models:
       - context: 32768
@@ -86,7 +83,6 @@ providers:
     provider: anthropic
 
 # ---------- Unify ----------
-
 unify:
   judge_model: {model: claude-sonnet-5-5, provider: anthropic, reasoning: medium}
   strategy: judge          # judge | vote

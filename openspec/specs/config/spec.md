@@ -2,29 +2,29 @@
 
 ## Purpose
 
-Defines the `config.yaml` file that tells crux which local and hosted models it can use and which models each pipeline stage uses. It also defines where crux finds the file and how crux validates it.
+Defines the `config.yaml` file that tells cruxai which local and hosted models it can use and which models each pipeline stage uses. It also defines where cruxai finds the file and how cruxai validates it.
 
 ## Requirements
 
 ### Requirement: Configuration file lookup order
 
-The tool SHALL use the first configuration file that it finds in this order: the `--config` option, the `CRUX_CONFIG` environment variable, the user configuration file `config.yaml` in the platform user configuration directory for `crux`, and the bundled default configuration.
+The tool SHALL use the first configuration file that it finds in this order: the `--config` option, the `CRUXAI_CONFIG` environment variable, the user configuration file `config.yaml` in the platform user configuration directory for `cruxai`, and the bundled default configuration.
 
 #### Scenario: Option has priority
 
-- **GIVEN** a `--config` option and a `CRUX_CONFIG` variable that point to different files
+- **GIVEN** a `--config` option and a `CRUXAI_CONFIG` variable that point to different files
 - **WHEN** the tool loads the configuration
 - **THEN** the tool uses the file from the `--config` option
 
 #### Scenario: User file has priority over the bundled default
 
-- **GIVEN** no `--config` option, no `CRUX_CONFIG` variable, and a user configuration file
+- **GIVEN** no `--config` option, no `CRUXAI_CONFIG` variable, and a user configuration file
 - **WHEN** the tool loads the configuration
 - **THEN** the tool uses the user configuration file
 
 #### Scenario: No user file
 
-- **GIVEN** no `--config` option, no `CRUX_CONFIG` variable, and no user configuration file
+- **GIVEN** no `--config` option, no `CRUXAI_CONFIG` variable, and no user configuration file
 - **WHEN** the tool loads the configuration
 - **THEN** the tool uses the bundled default configuration
 
@@ -36,11 +36,11 @@ The tool SHALL use the first configuration file that it finds in this order: the
 
 ### Requirement: Explicit path must exist
 
-When the `--config` option or the `CRUX_CONFIG` variable gives a path, and no file exists at that path, the tool SHALL show an error that names the path. The tool SHALL NOT use another configuration file in its place.
+When the `--config` option or the `CRUXAI_CONFIG` variable gives a path, and no file exists at that path, the tool SHALL show an error that names the path. The tool SHALL NOT use another configuration file in its place.
 
 #### Scenario: Missing explicit file
 
-- **WHEN** the user runs `crux --config /missing.toml "hello"`
+- **WHEN** the user runs `cruxai --config /missing.toml "hello"`
 - **THEN** the tool writes an error that names `/missing.toml` to standard error
 - **AND** the tool exits with code 1
 
@@ -136,13 +136,13 @@ The configuration SHALL refer to an API key only by the name of an environment v
 
 ### Requirement: Cache settings
 
-The `[cache]` section SHALL set `enabled` (default `true`), `ttl_days` (default 30), and `path`. When `path` is absent, the cache path SHALL be the platform user cache directory for `crux`. Loading the configuration SHALL NOT make the cache directory.
+The `[cache]` section SHALL set `enabled` (default `true`), `ttl_days` (default 30), and `path`. When `path` is absent, the cache path SHALL be the platform user cache directory for `cruxai`. Loading the configuration SHALL NOT make the cache directory.
 
 #### Scenario: Default cache path
 
 - **GIVEN** a configuration with no `cache.path`
 - **WHEN** the tool loads the configuration
-- **THEN** the cache path is the platform user cache directory for `crux`
+- **THEN** the cache path is the platform user cache directory for `cruxai`
 - **AND** the tool does not make that directory
 
 ### Requirement: YAML file format
@@ -326,9 +326,9 @@ A hosted provider entry MUST have `api_key_file`, `api_key_env`, or both. An `ol
 
 #### Scenario: Relative key file path
 
-- **GIVEN** the configuration file `/home/u/.config/crux/config.yaml` with `api_key_file: "keys/anthropic"`
+- **GIVEN** the configuration file `/home/u/.config/cruxai/config.yaml` with `api_key_file: "keys/anthropic"`
 - **WHEN** the tool reads the key
-- **THEN** the tool reads `/home/u/.config/crux/keys/anthropic`
+- **THEN** the tool reads `/home/u/.config/cruxai/keys/anthropic`
 
 ### Requirement: API key is read when the tool calls the model
 

@@ -3,6 +3,7 @@
 import io
 import subprocess
 import sys
+from importlib.metadata import distribution
 from pathlib import Path
 
 import pytest
@@ -260,3 +261,8 @@ def test_config_init_force(capsys: pytest.CaptureFixture[str]) -> None:
     code, _, _ = cruxai(capsys, "config", "init", "--force")
     assert code == 0
     assert path.read_text(encoding="utf-8") == bundled_text()
+
+
+def test_cruxai_and_crai_commands_run_the_same_program() -> None:
+    scripts = {entry.name: entry.value for entry in distribution("cruxai").entry_points.select(group="console_scripts")}
+    assert scripts == {"cruxai": "cruxai.cli:main", "crai": "cruxai.cli:main"}

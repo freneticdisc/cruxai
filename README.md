@@ -15,6 +15,7 @@
 ## Usage
 
 cruxai needs Python 3.15 and [uv](https://docs.astral.sh/uv/). In this repository, run the command with `uv run cruxai`.
+`crai` is a short name for `cruxai`: it runs the same program.
 
 **One-shot mode.** Give a prompt as arguments. cruxai runs the pipeline one time, writes the answer, and stops. You can
 type the words without quotes. Use quotes for shell characters such as `?`.
